@@ -1,14 +1,15 @@
 #pragma once
 #include <XPT2046_Touchscreen.h>
 #include <SPI.h>
+#include "Display.h"
 
+#ifndef TOUCH_CS
+#define TOUCH_CS 33
+#endif
 #ifndef TFT_CS
 #define TFT_CS 15
 #endif
 
-// Gunakan HSPI yang sama dengan layar ST7796 (SCLK=14, MISO=12, MOSI=13)
-// Tanpa pin IRQ agar GPIO 36 yang floating tidak memicu sentuhan palsu
-SPIClass touchSPI(HSPI);
 XPT2046_Touchscreen ts(TOUCH_CS);
 
 uint16_t touchX = 0, touchY = 0;
@@ -23,17 +24,17 @@ bool touched = false;
 void initTouch() {
     pinMode(TOUCH_CS, OUTPUT);
     digitalWrite(TOUCH_CS, HIGH);
-    touchSPI.begin(14, 12, 13, TOUCH_CS);
-    ts.begin(touchSPI);
-    ts.setRotation(1); // Sesuaikan orientasi portrait 320x480 tanpa menukar sumbu X/Y
+    // Gunakan jalur HSPI milik TFT_eSPI agar layar dan sentuh tidak bentrok
+    ts.begin(tft.getSPIinstance());
+    ts.setRotation(1);
 }
 
 bool getTouch() {
-    digitalWrite(TFT_CS, HIGH); // Pastikan layar tidak menahan jalur SPI
+    digitalWrite(TFT_CS, HIGH);
     if (ts.touched()) {
         TS_Point p = ts.getPoint();
         
-        // Abaikan sinyal noise atau pembacaan kosong (0 / 4095)
+        // Abaikan noise atau pembacaan kosong (0 / 4095)
         if (p.z < 350 || p.x <= 50 || p.x >= 4050 || p.y <= 50 || p.y >= 4050) {
             touched = false;
             return false;
