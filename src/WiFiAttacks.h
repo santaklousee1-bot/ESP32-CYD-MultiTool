@@ -147,7 +147,7 @@ void drawTargetSelect() {
     for (int i = 0; i < staCount && i < 6; i++) {
         int y = staStart + i * 20;
         if (i == selectedSTA) {
-            tft.fillRect(0, y, 320, 18, TFT_DARKRED);
+            tft.fillRect(0, y, 320, 18, TFT_MAROON);
         }
         tft.setCursor(10, y);
         char buf[64];
