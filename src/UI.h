@@ -1,6 +1,10 @@
+
 #pragma once
 #include "Display.h"
 #include "Touch.h"
+
+extern bool sdOK;
+extern int currentChannel;
 
 #define GRID_COLS 2
 #define GRID_ROWS 4
@@ -45,16 +49,16 @@ struct MenuItem {
     uint16_t color;
 };
 
-// Main Menu - 8 items (2x4 grid)
+// Main Menu - 6 items
 MenuItem mainMenu[] = {
-    {"WiFi Sniffers", MENU_WIFI_SNIFF, TFT_CYAN},
+    {"WiFi Sniff", MENU_WIFI_SNIFF, TFT_CYAN},
     {"WiFi Attack", MENU_WIFI_ATTACK, TFT_RED},
     {"BLE Suite", MENU_BLE, TFT_BLUE},
     {"IR Remote", MENU_IR, TFT_ORANGE},
     {"Settings", MENU_SETTINGS, TFT_GREEN},
     {"Exit", MENU_EXIT, TFT_WHITE},
-    {"", MENU_MAIN, TFT_BLACK}, // Empty slot
-    {"", MENU_MAIN, TFT_BLACK}  // Empty slot
+    {"", MENU_MAIN, TFT_BLACK},
+    {"", MENU_MAIN, TFT_BLACK}
 };
 
 MenuItem wifiSniffMenu[] = {
@@ -90,26 +94,25 @@ MenuItem irMenu[] = {
 MenuID currentMenu = MENU_MAIN;
 int selectedItem = -1;
 
-void drawStatusBar(int ch, int freeRAM, bool sdOK) {
+void drawStatusBar(int ch, int freeRAM, bool sdReady) {
     tft.fillRect(0, 0, 320, STATUS_H, TFT_DARKGREY);
     tft.setTextSize(1);
     tft.setTextColor(TFT_WHITE, TFT_DARKGREY);
     
     char buf[64];
     sprintf(buf, "CH:%02d", ch);
-    tft.setCursor(5, 8);
+    tft.setCursor(5, 10);
     tft.print(buf);
     
     sprintf(buf, "RAM:%dK", freeRAM);
-    tft.setCursor(80, 8);
+    tft.setCursor(80, 10);
     tft.print(buf);
     
-    sprintf(buf, "SD:%s", sdOK ? "OK" : "NO");
-    tft.setCursor(180, 8);
+    sprintf(buf, "SD:%s", sdReady ? "OK" : "NO");
+    tft.setCursor(180, 10);
     tft.print(buf);
     
-    // Battery/Time placeholder
-    tft.setCursor(260, 8);
+    tft.setCursor(255, 10);
     tft.print("3.5\" CYD");
 }
 
@@ -117,15 +120,15 @@ void drawBottomBar() {
     tft.fillRect(0, 480 - BOTTOM_H, 320, BOTTOM_H, TFT_DARKGREY);
     tft.setTextSize(2);
     tft.setTextColor(TFT_WHITE, TFT_DARKGREY);
-    tft.setCursor(20, 480 - BOTTOM_H + 10);
+    tft.setCursor(20, 480 - BOTTOM_H + 12);
     tft.print("BACK");
-    tft.setCursor(240, 480 - BOTTOM_H + 10);
+    tft.setCursor(240, 480 - BOTTOM_H + 12);
     tft.print("HOME");
 }
 
 void drawGrid(MenuItem* items, int count) {
     tft.fillScreen(TFT_BLACK);
-    drawStatusBar(1, ESP.getFreeHeap() / 1024, true); // TODO: pass real values
+    drawStatusBar(currentChannel, ESP.getFreeHeap() / 1024, sdOK);
     drawBottomBar();
     
     for (int i = 0; i < count && i < GRID_COLS * GRID_ROWS; i++) {
@@ -138,11 +141,11 @@ void drawGrid(MenuItem* items, int count) {
         tft.fillRoundRect(x, y, ICON_W, ICON_H, 8, items[i].color);
         tft.drawRoundRect(x, y, ICON_W, ICON_H, 8, TFT_WHITE);
         
-        // Text
+        // Center text cleanly inside box
         tft.setTextSize(2);
         tft.setTextColor(TFT_BLACK, items[i].color);
         int textW = strlen(items[i].name) * 12;
-        int textX = x + (ICON_W - textW) / 2;
+        int textX = x + max(4, (ICON_W - textW) / 2);
         int textY = y + (ICON_H - 16) / 2;
         tft.setCursor(textX, textY);
         tft.print(items[i].name);
@@ -150,7 +153,7 @@ void drawGrid(MenuItem* items, int count) {
 }
 
 int getTouchedIcon() {
-    if (!getTouch()) return -1;
+    if (!isTouched()) return -1;
     
     int x = getX();
     int y = getY();
@@ -193,7 +196,6 @@ void showMenu(MenuID menu) {
             drawGrid(irMenu, 3);
             break;
         default:
-            // Sub-menus handled by their modules
             break;
     }
 }
