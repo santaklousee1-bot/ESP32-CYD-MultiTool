@@ -122,7 +122,7 @@ void drawBLEScanResults() {
         
         // AirTag highlight
         if (bleDevices[i].isAirTag) {
-            tft.fillRect(0, y, 320, 24, TFT_DARKRED);
+            tft.fillRect(0, y, 320, 24, TFT_MAROON);
         }
         
         // Name
@@ -213,7 +213,7 @@ void startBLEAdvertise() {
     
     // Google Fast Pair service UUID
     BLEUUID fastPairUUID((uint16_t)0xFE2C);
-    advData.setServiceUUID(fastPairUUID);
+    advData.setCompleteServices(fastPairUUID);
     
     pAdvertising->setAdvertisementData(advData);
     pAdvertising->start();
