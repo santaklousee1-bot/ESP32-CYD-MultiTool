@@ -96,6 +96,12 @@ void drawSettings() {
 }
 
 void handleSettingsTouch(int x, int y) {
+    if (y > 480 - BOTTOM_H) {
+        appState = STATE_MENU;
+        showMenu(MENU_MAIN);
+        return;
+    }
+
     // CH Lock toggle
     if (x >= 20 && x <= 150 && y >= 280 && y <= 320) {
         channelLock = !channelLock;
@@ -136,7 +142,7 @@ void handleSettingsTouch(int x, int y) {
     
     // Brightness -
     if (x >= 20 && x <= 150 && y >= 400 && y <= 440) {
-        brightness = max(0, brightness - 32);
+        brightness = max(32, brightness - 32);
         setBrightness(brightness);
         drawSettings();
         return;
@@ -151,7 +157,7 @@ void handleSettingsTouch(int x, int y) {
         tft.print("Rebooting...");
         tft.setCursor(30, 240);
         tft.print("Back to Launcher");
-        delay(2000);
+        delay(1500);
         ESP.restart();
         return;
     }
@@ -181,14 +187,13 @@ void startPCAP() {
     pcapFile = SD.open(filename, FILE_WRITE);
     
     if (pcapFile) {
-        // PCAP global header
         uint32_t magic = 0xa1b2c3d4;
         uint16_t versionMajor = 2;
         uint16_t versionMinor = 4;
         uint32_t thiszone = 0;
         uint32_t sigfigs = 0;
         uint32_t snaplen = 65535;
-        uint32_t network = 105;  // IEEE 802.11
+        uint32_t network = 105;
         
         pcapFile.write((uint8_t*)&magic, 4);
         pcapFile.write((uint8_t*)&versionMajor, 2);
@@ -217,13 +222,14 @@ void handleMenuTouch(int iconIndex) {
     }
     
     if (iconIndex == -3) {  // HOME
-        showMenu(MENU_MAIN);
+        if (currentMenu != MENU_MAIN) {
+            showMenu(MENU_MAIN);
+        }
         return;
     }
     
     if (iconIndex < 0) return;
     
-    // Get selected item
     MenuItem* items = NULL;
     int count = 0;
     
@@ -255,6 +261,7 @@ void handleMenuTouch(int iconIndex) {
     if (iconIndex >= count) return;
     
     MenuID selected = items[iconIndex].id;
+    currentMenu = selected;
     
     switch(selected) {
         case MENU_WIFI_SNIFF:
@@ -282,7 +289,7 @@ void handleMenuTouch(int iconIndex) {
             tft.setTextSize(2);
             tft.setCursor(30, 240);
             tft.print("Rebooting...");
-            delay(2000);
+            delay(1500);
             ESP.restart();
             break;
             
@@ -330,6 +337,8 @@ void handleMenuTouch(int iconIndex) {
                 attackPacketsSent = 0;
                 setDeauthTarget(apList[selectedAP].bssid, staList[selectedSTA].mac);
                 drawAttackScreen("Deauth Attack");
+            } else {
+                showMenu(MENU_WIFI_ATTACK);
             }
             break;
         case MENU_ASSOC_SLEEP:
@@ -339,10 +348,12 @@ void handleMenuTouch(int iconIndex) {
                 attackPacketsSent = 0;
                 setSleepTarget(apList[selectedAP].bssid, staList[selectedSTA].mac);
                 drawAttackScreen("Assoc Sleep");
+            } else {
+                showMenu(MENU_WIFI_ATTACK);
             }
             break;
         case MENU_BEACON_SPAM:
-            appState = STATE_ATTACKING;
+            appState = STATE_SCANNING;
             drawBeaconSpamConfig();
             break;
             
@@ -365,7 +376,7 @@ void handleMenuTouch(int iconIndex) {
             
         // IR actions
         case MENU_TV_BGONE:
-            appState = STATE_ATTACKING;
+            appState = STATE_SCANNING;
             drawTVBGone();
             break;
         case MENU_UNIVERSAL_REMOTE:
@@ -383,31 +394,17 @@ void handleMenuTouch(int iconIndex) {
 
 // Handle touch in scanning state
 void handleScanningTouch(int x, int y) {
-    // Bottom bar
     if (y > 480 - BOTTOM_H) {
-        if (x < 100) {
-            // BACK
-            appState = STATE_MENU;
-            stopBLEScan();
-            stopBLEAdvertise();
-            attackRunning = false;
-            showMenu(MENU_MAIN);
-            return;
-        } else if (x > 220) {
-            // HOME
-            appState = STATE_MENU;
-            stopBLEScan();
-            stopBLEAdvertise();
-            attackRunning = false;
-            showMenu(MENU_MAIN);
-            return;
-        }
+        appState = STATE_MENU;
+        stopBLEScan();
+        stopBLEAdvertise();
+        attackRunning = false;
+        showMenu(MENU_MAIN);
+        return;
     }
     
-    // Handle specific screens
     switch(currentMenu) {
         case MENU_SCAN_AP:
-            // AP selection (left side)
             if (x < 160 && y > 50 && y < 350) {
                 int idx = (y - 50) / 18;
                 if (idx >= 0 && idx < apCount) {
@@ -415,7 +412,6 @@ void handleScanningTouch(int x, int y) {
                     drawScanResults();
                 }
             }
-            // STA selection (right side)
             else if (x >= 160 && y > 50 && y < 350) {
                 int idx = (y - 50) / 18;
                 if (idx >= 0 && idx < staCount) {
@@ -426,7 +422,6 @@ void handleScanningTouch(int x, int y) {
             break;
             
         case MENU_SELECT_TARGET:
-            // AP list
             if (y >= 100 && y < 280) {
                 int idx = (y - 100) / 20;
                 if (idx >= 0 && idx < apCount && idx < 8) {
@@ -434,7 +429,6 @@ void handleScanningTouch(int x, int y) {
                     drawTargetSelect();
                 }
             }
-            // STA list
             else if (y >= 300 && y < 450) {
                 int idx = (y - 300) / 20;
                 if (idx >= 0 && idx < staCount && idx < 6) {
@@ -445,7 +439,6 @@ void handleScanningTouch(int x, int y) {
             break;
             
         case MENU_PACKET_MON:
-            // Channel switch by touch position
             if (y > 80 && y < 280) {
                 int newCh = map(x, 10, 310, 1, 13);
                 setChannel(newCh);
@@ -465,8 +458,8 @@ void handleScanningTouch(int x, int y) {
             break;
             
         case MENU_BEACON_SPAM:
-            // Start button
             if (x >= 80 && x <= 240 && y >= 420 && y <= 460) {
+                appState = STATE_ATTACKING;
                 attackRunning = true;
                 attackPacketsSent = 0;
                 drawAttackScreen("Beacon Spam");
@@ -480,29 +473,143 @@ void handleScanningTouch(int x, int y) {
 
 // Handle attacking state
 void handleAttackingTouch(int x, int y) {
-    if (y > 480 - BOTTOM_H) {
-        if (x < 100) {
-            // BACK - stop attack
-            attackRunning = false;
-            appState = STATE_MENU;
-            showMenu(MENU_MAIN);
-            return;
-        } else if (x > 220) {
-            // HOME
-            attackRunning = false;
-            appState = STATE_MENU;
-            showMenu(MENU_MAIN);
-            return;
+    attackRunning = false;
+    appState = STATE_MENU;
+    showMenu(MENU_MAIN);
+}
+
+// USB Serial Terminal Commands (115200 baud)
+void handleSerialCommand() {
+    if (!Serial.available()) return;
+    String cmd = Serial.readStringUntil('\n');
+    cmd.trim();
+    cmd.toLowerCase();
+    if (cmd.length() == 0) return;
+
+    Serial.print("> ");
+    Serial.println(cmd);
+
+    if (cmd == "help") {
+        Serial.println("=== CYD MultiTool Commands ===");
+        Serial.println("scan      - Scan WiFi AP & Station");
+        Serial.println("list      - Show scanned APs & Stations");
+        Serial.println("ap <idx>  - Select AP index (e.g. ap 0)");
+        Serial.println("sta <idx> - Select Station index (e.g. sta 0)");
+        Serial.println("ch <1-13> - Lock channel (e.g. ch 6)");
+        Serial.println("deauth    - Start targeted Deauth");
+        Serial.println("sleep     - Start targeted Assoc Sleep");
+        Serial.println("beacon    - Start Beacon Spam");
+        Serial.println("ble       - Scan BLE devices");
+        Serial.println("tvbgone   - Run IR TV-B-Gone");
+        Serial.println("stop      - Stop current task / Home");
+        Serial.println("reboot    - Return to Launcher");
+    } 
+    else if (cmd == "scan") {
+        currentMenu = MENU_SCAN_AP;
+        appState = STATE_SCANNING;
+        apCount = 0; staCount = 0;
+        drawScanResults();
+        Serial.println("Scanning WiFi AP/STA...");
+    }
+    else if (cmd == "list") {
+        Serial.printf("APs (%d):\n", apCount);
+        for (int i = 0; i < apCount; i++) {
+            Serial.printf("  [%d] %s (CH:%d)\n", i, apList[i].ssid, apList[i].channel);
+        }
+        Serial.printf("Stations (%d):\n", staCount);
+        for (int i = 0; i < staCount; i++) {
+            Serial.printf("  [%d] %02X:%02X:%02X:%02X:%02X:%02X\n", i,
+                staList[i].mac[0], staList[i].mac[1], staList[i].mac[2],
+                staList[i].mac[3], staList[i].mac[4], staList[i].mac[5]);
         }
     }
-    
-    // Tap anywhere to stop
-    if (currentMenu == MENU_DEAUTH_ATTACK || 
-        currentMenu == MENU_ASSOC_SLEEP || 
-        currentMenu == MENU_BEACON_SPAM) {
+    else if (cmd.startsWith("ap ")) {
+        int idx = cmd.substring(3).toInt();
+        if (idx >= 0 && idx < apCount) {
+            selectedAP = idx;
+            Serial.printf("Selected AP [%d]: %s\n", idx, apList[idx].ssid);
+        }
+    }
+    else if (cmd.startsWith("sta ")) {
+        int idx = cmd.substring(4).toInt();
+        if (idx >= 0 && idx < staCount) {
+            selectedSTA = idx;
+            Serial.printf("Selected STA [%d]\n", idx);
+        }
+    }
+    else if (cmd.startsWith("ch ")) {
+        int ch = cmd.substring(3).toInt();
+        if (ch >= 1 && ch <= 13) {
+            channelLock = true;
+            lockedChannel = ch;
+            setChannel(ch);
+            Serial.printf("Channel locked to %d\n", ch);
+        }
+    }
+    else if (cmd == "deauth") {
+        if (selectedAP >= 0 && selectedSTA >= 0) {
+            currentMenu = MENU_DEAUTH_ATTACK;
+            appState = STATE_ATTACKING;
+            attackRunning = true;
+            attackPacketsSent = 0;
+            setDeauthTarget(apList[selectedAP].bssid, staList[selectedSTA].mac);
+            drawAttackScreen("Deauth Attack");
+            Serial.println("Targeted Deauth started!");
+        } else {
+            Serial.println("Select AP and STA first (use: scan, list, ap 0, sta 0)");
+        }
+    }
+    else if (cmd == "sleep") {
+        if (selectedAP >= 0 && selectedSTA >= 0) {
+            currentMenu = MENU_ASSOC_SLEEP;
+            appState = STATE_ATTACKING;
+            attackRunning = true;
+            attackPacketsSent = 0;
+            setSleepTarget(apList[selectedAP].bssid, staList[selectedSTA].mac);
+            drawAttackScreen("Assoc Sleep");
+            Serial.println("Targeted Assoc Sleep started!");
+        } else {
+            Serial.println("Select AP and STA first!");
+        }
+    }
+    else if (cmd == "beacon") {
+        currentMenu = MENU_BEACON_SPAM;
+        appState = STATE_ATTACKING;
+        attackRunning = true;
+        attackPacketsSent = 0;
+        drawAttackScreen("Beacon Spam");
+        Serial.println("Beacon Spam started!");
+    }
+    else if (cmd == "ble") {
+        currentMenu = MENU_BLE_SCAN;
+        appState = STATE_SCANNING;
+        startBLEScan();
+        drawBLEScanResults();
+        Serial.println("BLE Scan started!");
+    }
+    else if (cmd == "tvbgone") {
+        currentMenu = MENU_TV_BGONE;
+        appState = STATE_SCANNING;
+        drawTVBGone();
+        runTVBGone();
+        drawTVBGone();
+        Serial.println("TV-B-Gone finished!");
+    }
+    else if (cmd == "stop" || cmd == "home") {
         attackRunning = false;
+        stopBLEScan();
+        stopBLEAdvertise();
         appState = STATE_MENU;
         showMenu(MENU_MAIN);
+        Serial.println("Returned to Main Menu.");
+    }
+    else if (cmd == "reboot") {
+        Serial.println("Rebooting to Launcher...");
+        delay(300);
+        ESP.restart();
+    }
+    else {
+        Serial.println("Unknown command. Type 'help'.");
     }
 }
 
@@ -510,7 +617,6 @@ void setup() {
     Serial.begin(115200);
     Serial.println("CYD MultiTool Starting...");
     
-    // Init display first
     initDisplay();
     
     // Splash screen
@@ -521,7 +627,7 @@ void setup() {
     tft.print("CYD MultiTool");
     tft.setTextSize(2);
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    tft.setCursor(60, 220);
+    tft.setCursor(35, 220);
     tft.print("Marauder + Hale Hound");
     tft.setTextSize(1);
     tft.setCursor(80, 280);
@@ -529,39 +635,33 @@ void setup() {
     tft.setCursor(90, 300);
     tft.print("ST7796 320x480");
     
-    // Init touch
     initTouch();
-    
-    // Init SD
     initSD();
-    delay(1000);
+    delay(800);
     
-    // Init WiFi sniffer
     initSniffer();
-    
-    // Init BLE
     initBLE();
-    
-    // Init IR
     initIR();
     
-    // Start PCAP if enabled
     if (savePCAP) startPCAP();
     
-    // Show main menu
     appState = STATE_MENU;
     showMenu(MENU_MAIN);
     
-    Serial.println("Ready!");
+    Serial.println("Ready! Type 'help' for USB terminal commands.");
 }
 
 void loop() {
     unsigned long now = millis();
     
-    // Handle touch
+    // Baca perintah dari USB Serial Terminal
+    handleSerialCommand();
+    
+    // Baca sentuhan layar HSPI
     if (getTouch()) {
         int x = getX();
         int y = getY();
+        Serial.printf("Touch: x=%d, y=%d\n", x, y);
         
         switch(appState) {
             case STATE_MENU:
@@ -580,19 +680,17 @@ void loop() {
                 break;
         }
         
-        // Debounce
-        delay(200);
+        delay(220); // Debounce agar tidak terpencet ganda
     }
     
-    // Update based on state
+    // Update layar scanning tanpa kedip berlebihan
     if (appState == STATE_SCANNING) {
-        // Channel hopping
         if (!channelLock) {
             channelHop();
         }
         
-        // Update displays
-        if (now - lastUpdate > 500) {
+        unsigned long refreshInterval = (currentMenu == MENU_PACKET_MON) ? 250 : 1500;
+        if (now - lastUpdate > refreshInterval) {
             lastUpdate = now;
             
             switch(currentMenu) {
@@ -622,30 +720,32 @@ void loop() {
         }
     }
     
-    // Handle attacks
+    // Kirim paket serangan & perbarui angka saja tanpa hapus seluruh layar
     if (appState == STATE_ATTACKING && attackRunning) {
-        if (now - lastUpdate > 100) {
+        if (now - lastUpdate > 150) {
             lastUpdate = now;
             
             switch(currentMenu) {
                 case MENU_DEAUTH_ATTACK:
                     sendDeauthBurst(10);
-                    drawAttackScreen("Deauth Attack");
                     break;
                 case MENU_ASSOC_SLEEP:
                     sendSleepBurst(10);
-                    drawAttackScreen("Assoc Sleep");
                     break;
                 case MENU_BEACON_SPAM:
                     sendBeaconSpam();
-                    drawAttackScreen("Beacon Spam");
                     break;
                 default:
                     break;
             }
+
+            tft.fillRect(80, 300, 220, 40, TFT_BLACK);
+            tft.setTextSize(4);
+            tft.setTextColor(TFT_GREEN, TFT_BLACK);
+            tft.setCursor(80, 300);
+            tft.print(attackPacketsSent);
         }
     }
     
-    // Small delay to prevent watchdog
     delay(10);
 }
